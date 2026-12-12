@@ -1,0 +1,41 @@
+// Automatically generated file, do not edit manually.
+package dev.uraxys.idleclient.network.types.generated.enums
+
+import dev.uraxys.idleclient.network.types.NetworkEnum
+
+enum class InAppPurchaseItem(override val value: Long) : NetworkEnum {
+	None(0),
+	Premium(1),
+	CosmeticFlaming(2),
+	CosmeticGhostly(3),
+	CosmeticVoid(4),
+	CosmeticNature(5),
+	InventorySpace(6),
+	GemstoneBoost(7),
+	MinigameBoost(8),
+	ClanVaultSpace(9),
+	ClanCreditBoost(10),
+	BossHunter(11),
+	Gilded(12),
+	HolidayEventSmallPack(13),
+	HolidayEventMediumPack(14),
+	HolidayEventLargePack(15),
+	HolidayEventGiganticPack(16),
+	AutoLoadoutToken(17),
+	InventorySpaceBulk(18),
+	BossHunterBulk(19),
+	AutoLoadoutTokenBulk(20),
+	ClanVaultSpaceBulk(21),
+	Quester(22),
+	QuesterBulk(23),
+	Exterminator(24),
+	ExterminatorBulk(25),
+	AutoRaidToken(26),
+	AutoRaidTokenBulk(27),
+	RenameToken(28),
+	RenameTokenBulk(29),
+	TowerClimber(30),
+	TowerClimberBulk(31),
+	HolidayHero(32),
+	HolidayHeroPermanent(33),
+}

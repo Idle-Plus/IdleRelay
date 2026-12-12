@@ -1,61 +1,37 @@
 package dev.uraxys.idleclient.network
 
-import com.fasterxml.jackson.databind.node.ObjectNode
-import dev.uraxys.idleclient.network.types.packets.NetworkMessage
-import dev.uraxys.idleclient.tools.typescript.annotations.InternalPacket
+import dev.uraxys.idleclient.network.types.NetworkMessage
+import dev.uraxys.idleclient.network.types.generated.PacketRegistry
 import dev.uraxys.idleclient.utils.utils.Common
 import dev.uraxys.idleclient.utils.utils.LogUtils
-import io.github.classgraph.ClassGraph
-import kotlin.collections.set
-import kotlin.reflect.KClass
 
 object PacketManager {
 
 	private val log = LogUtils.create(PacketManager::class)
 
-	private val PACKETS_BY_ID = mutableMapOf<Int, KClass<out NetworkMessage>>()
-	private val PACKETS_BY_CLASS = mutableMapOf<KClass<out NetworkMessage>, Int>()
-
-	fun initialize() {
-		PACKETS_BY_ID.clear()
-		PACKETS_BY_CLASS.clear()
-
-		val reflections = ClassGraph()
-			.enableAllInfo()
-			.acceptPackages("dev.uraxys")
-			.scan()
-
-		val packetClasses = reflections.getClassesWithAnnotation(InternalPacket::class.java)
-			.loadClasses().sortedBy { it.simpleName }
-
-		for (clazz in packetClasses) {
-			if (!NetworkMessage::class.java.isAssignableFrom(clazz))
-				throw IllegalArgumentException("Packet class $clazz does not extend NetworkMessage")
-
-			@Suppress("UNCHECKED_CAST")
-			val klass = clazz.kotlin as KClass<out NetworkMessage>
-			val annotation = klass.annotations.find { it is InternalPacket } as InternalPacket
-			val id = annotation.value.id()
-
-			this.PACKETS_BY_ID[id] = klass
-			this.PACKETS_BY_CLASS[klass] = id
-		}
+	/**
+	 * Decodes the given payload string into a [NetworkMessage].
+	 */
+	fun decode(id: Int, payload: String): NetworkMessage? {
+		val packetClass = PacketRegistry.PACKETS[id] ?: return null
+		return Common.RELAY_INBOUND_NETWORK_JSON.readValue(payload, packetClass)
 	}
 
-	fun decode(json: ObjectNode): NetworkMessage? {
-		val id = json["MsgType"]?.asInt() ?: return null
-		val origin = json["OriginServerId"]?.asText()
-		val packetClass = PACKETS_BY_ID[id] ?: return null
-		json.remove("MsgType")
-		json.remove("OriginServerId")
+	/**
+	 * Fills in default values omitted by the server. Any invalid packets are returned unchanged.
+	 */
+	fun rehydrate(payload: String): String {
+		var id: Int? = null
+		try {
+			id = Common.JSON.readTree(payload)?.get("MsgType")?.asInt()
+			val packet = id?.let { decode(it, payload) }
+			if (packet != null) return Common.RELAY_OUTBOUND_NETWORK_JSON.writeValueAsString(packet)
 
-		// Will throw an exception if the packet is missing values or has
-		// invalid data types. Which is what we want, as we want to know
-		// if a packet we're handling is suddenly not working anymore.
-		val packet = Common.RELAY_INBOUND_NETWORK_JSON.treeToValue(json, packetClass.java)
-		packet.MsgType = id
-		packet.OriginServerId = origin
+			log.warn("No packet class for packet $id, forwarding it as it is.")
+		} catch (e: Exception) {
+			log.error("Failed to decode packet $id, forwarding it as it is.", e)
+		}
 
-		return packet
+		return payload
 	}
 }

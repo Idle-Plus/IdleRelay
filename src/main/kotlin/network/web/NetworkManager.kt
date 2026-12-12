@@ -1,14 +1,12 @@
 package dev.uraxys.idleclient.network.web
 
-import com.fasterxml.jackson.databind.node.ObjectNode
+import tools.jackson.databind.node.ObjectNode
 import dev.uraxys.idleclient.ClientRelay
 import dev.uraxys.idleclient.ServerState
 import dev.uraxys.idleclient.network.ServerType
 import dev.uraxys.idleclient.utils.extensions.close
 import dev.uraxys.idleclient.utils.utils.Common
 import dev.uraxys.idleclient.utils.utils.LogUtils
-import io.ktor.server.application.ApplicationCall
-import io.ktor.server.plugins.origin
 import io.ktor.websocket.CloseReason.Codes
 import io.ktor.websocket.DefaultWebSocketSession
 import io.ktor.websocket.Frame
@@ -19,7 +17,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -39,7 +36,7 @@ class NetworkManager(
 			.joinAll()
 	}
 
-	suspend fun handleConnection(call: ApplicationCall, session: DefaultWebSocketSession) {
+	suspend fun handleConnection(session: DefaultWebSocketSession) {
 		// Don't accept new connections if we're not "open".
 		if (server.state != ServerState.RUNNING) {
 			session.close(Codes.GOING_AWAY)
@@ -75,7 +72,7 @@ class NetworkManager(
 						return@consumeEach
 					}
 
-					val result = handleClientAuth(payload, call, session)
+					val result = handleClientAuth(payload, session)
 					if (result == null) {
 						session.close(Codes.PROTOCOL_ERROR)
 						return@consumeEach
@@ -124,26 +121,16 @@ class NetworkManager(
 		}
 	}
 
-	private suspend fun handleClientAuth(node: ObjectNode, call: ApplicationCall, session: DefaultWebSocketSession): NetworkClient? {
-		val sessionTicket = node.get("SessionTicket")?.asText()
-			?: return null
-		val clientVersion = node.get("ClientVersion")?.asText()
-			?: return null
-		val configVersion = node.get("ConfigVersion")?.asDouble()
-			?: return null
+	private suspend fun handleClientAuth(node: ObjectNode, session: DefaultWebSocketSession): NetworkClient? {
+		val sessionTicket = node.get("SessionTicket")?.asString() ?: return null
+		val clientVersion = node.get("ClientVersion")?.asString() ?: return null
+		val configVersion = node.get("ConfigVersion")?.asDouble() ?: return null
+		val uniqueDeviceId = node.get("UniqueDeviceId")?.asString() ?: return null
 
-		// "Try" to create a unique fingerprint for this client.
-		// This is used for 2FA on the game server.
-
-		// TODO: Replace the user agent & ip with some cookie or data
-		//       stored on the client.
-
-		val clientIp = call.request.origin.remoteAddress
-		val userAgent = call.request.headers["User-Agent"] ?: "Unknown"
-
-		val md = MessageDigest.getInstance("SHA-256")
-		val uniqueId = md.digest((clientIp + userAgent).toByteArray())
-			.joinToString("") { "%02x".format(it) }
+		val installId = node.get("InstallId")?.asString()
+		val capabilities = CAPABILITY_FIELDS
+			.mapNotNull { field -> node.get(field)?.let { field to it.asBoolean() } }
+			.toMap()
 
 		val client = NetworkClient(
 			this,
@@ -152,7 +139,9 @@ class NetworkManager(
 			sessionTicket,
 			clientVersion,
 			configVersion,
-			"${uniqueId}/IdlePlus/Client/${clientIp}"
+			uniqueDeviceId,
+			installId,
+			capabilities
 		)
 
 		// Attempt to connect the client to the game server.
@@ -170,7 +159,13 @@ class NetworkManager(
 
 		private val PRE_AUTH_CONNECTIONS: ConcurrentHashMap<Int, NetworkClient> = ConcurrentHashMap()
 		private val CONNECTIONS: ConcurrentHashMap<Int, NetworkClient> = ConcurrentHashMap()
-
 		private val NEXT_CONNECTION_ID = AtomicInteger(0)
+
+		private val CAPABILITY_FIELDS = listOf(
+			"SupportsTaskQueue",
+			"ReportsClientReady",
+			"SupportsMultiEnemyCombat",
+			"SupportsArcaneTower"
+		)
 	}
 }

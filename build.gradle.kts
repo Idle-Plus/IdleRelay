@@ -1,6 +1,6 @@
 plugins {
-	kotlin("jvm") version "2.1.20"
-	id("io.ktor.plugin") version "3.1.3"
+	kotlin("jvm") version "2.5.0"
+	id("io.ktor.plugin") version "3.6.2"
 	application
 }
 
@@ -15,30 +15,27 @@ dependencies {
 	testImplementation(kotlin("test"))
 
 	// Log4j2
-	implementation("org.apache.logging.log4j:log4j-core:2.24.0")
-	implementation("org.apache.logging.log4j:log4j-api:2.24.0")
+	implementation("org.apache.logging.log4j:log4j-core:2.25.6")
+	implementation("org.apache.logging.log4j:log4j-api:2.25.6")
 	runtimeOnly("org.apache.logging.log4j:log4j-slf4j2-impl:2.24.0")
 
-	// Ktor
-	implementation("io.ktor:ktor-server-core:3.1.3")
-	implementation("io.ktor:ktor-server-websockets:3.1.3")
-	implementation("io.ktor:ktor-server-netty:3.1.3")
-	implementation("io.ktor:ktor-network-tls-certificates:3.1.3")
-
-	// Netty
-	implementation("io.netty:netty-all:4.1.115.Final")
-	// Kotlin Reflection
+	// Kotlin reflection & coroutines
 	implementation(kotlin("reflect"))
-	// Kotlin Coroutines
 	implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
 
-	// ClassGraph
-	implementation("io.github.classgraph:classgraph:4.8.177")
+	// Ktor
+	implementation("io.ktor:ktor-server-core:3.6.2")
+	implementation("io.ktor:ktor-server-websockets:3.6.2")
+	implementation("io.ktor:ktor-server-netty:3.6.2")
+	implementation("io.ktor:ktor-network-tls-certificates:3.6.2")
+
+	// Netty
+	implementation("io.netty:netty-all:4.2.22.Final")
 
 	// Jackson
-	implementation("com.fasterxml.jackson.core:jackson-core:2.17.2")
-	implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.17.2")
-	implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.17.2")
+	implementation(platform("tools.jackson:jackson-bom:3.3.0"))
+	implementation("tools.jackson.core:jackson-databind")
+	implementation("tools.jackson.module:jackson-module-kotlin")
 }
 
 application {

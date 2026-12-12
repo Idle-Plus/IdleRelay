@@ -61,7 +61,7 @@ fun main() {
 			}
 
 			routing { webSocket("/") {
-				ClientRelay.SERVER.networkManager.handleConnection(call, this)
+				ClientRelay.SERVER.networkManager.handleConnection(this)
 			} }
 		}
 

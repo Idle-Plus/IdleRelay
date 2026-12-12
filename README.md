@@ -24,7 +24,6 @@ Instead, the relay:
     - `internal/`: Code for connecting to the game server.
     - `web/`: Code for handling WebSocket connections.
     - `types/`: Packet and game type definitions.
-  - `tools/`: Helper tools, mainly used to generate TypeScript code from the type definitions.
 
 ## Configuration
 

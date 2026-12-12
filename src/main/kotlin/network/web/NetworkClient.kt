@@ -1,13 +1,11 @@
 package dev.uraxys.idleclient.network.web
 
-import com.fasterxml.jackson.databind.node.ObjectNode
-import com.fasterxml.jackson.module.kotlin.treeToValue
 import dev.uraxys.idleclient.ClientRelay
 import dev.uraxys.idleclient.network.PacketManager
 import dev.uraxys.idleclient.network.ServerType
 import dev.uraxys.idleclient.network.internal.RelayConnection
 import dev.uraxys.idleclient.network.internal.WatsonPacket
-import dev.uraxys.idleclient.network.types.packets.LoginDataMessage
+import dev.uraxys.idleclient.network.types.generated.GamePacket
 import dev.uraxys.idleclient.utils.utils.Common
 import dev.uraxys.idleclient.utils.utils.LogUtils
 import io.ktor.websocket.DefaultWebSocketSession
@@ -50,7 +48,15 @@ class NetworkClient(
 	/**
 	 * A unique id for this player that will be sent to the game server.
 	 */
-	val uniqueDeviceId: String
+	val uniqueDeviceId: String,
+	/**
+	 * Random installation id from the client, if sent.
+	 */
+	val installId: String?,
+	/**
+	 * Supported features by auth packet field name, only those the client sent.
+	 */
+	val capabilities: Map<String, Boolean>
 ) {
 
 	/**
@@ -152,7 +158,7 @@ class NetworkClient(
 	fun `$onAuthMessage`(from: ServerType, payload: String) {
 		val packet = Common.JSON.readTree(payload)
 		if (from == ServerType.GAME) {
-			if (packet?.get("MsgType")?.asInt() != 1) {
+			if (packet?.get("MsgType")?.asInt() != GamePacket.LoginDataMessage.id) {
 				// Well, I didn't expect this, but the server might send you
 				// game-related packets before the authentication response,
 				// that's... fun.
@@ -163,13 +169,11 @@ class NetworkClient(
 			// TODO: remove verbose logging
 			log.info("Received auth response packet: ${packet.toPrettyString()}")
 
-			// Re-hydrate the packet into a LoginDataMessage object.
-			val packet = Common.RELAY_INBOUND_NETWORK_JSON.treeToValue<LoginDataMessage>(packet)
-
 			// Authenticate the client and send the packet to the client.
 			this.authenticated = true
 			this.network.authenticateClient(this)
-			ClientRelay.NETWORK_SCOPE.launch { sendToWeb(Common.RELAY_OUTBOUND_NETWORK_JSON.writeValueAsString(packet)) }
+			val message = PacketManager.rehydrate(payload)
+			ClientRelay.NETWORK_SCOPE.launch { sendToWeb(message) }
 			return
 		}
 
@@ -177,8 +181,6 @@ class NetworkClient(
 	}
 
 	fun `$onNetworkMessage`(from: ServerType, payload: String, ignoreAuth: Boolean = false) {
-		var payload = payload
-
 		if (from == ServerType.GAME) {
 			if (!this.authenticated && !ignoreAuth) {
 				throw IllegalStateException("Received a packet from $from before authentication.")
@@ -188,14 +190,8 @@ class NetworkClient(
 			log.info("Received packet: $payload")
 
 			// Try to re-hydrate the packet before sending it to the client.
-			val json = Common.JSON.readTree(payload) as? ObjectNode
-			if (json != null) {
-				val packet = PacketManager.decode(json)
-				if (packet != null) payload = Common.RELAY_OUTBOUND_NETWORK_JSON.writeValueAsString(packet)
-				else log.warn("Failed to re-hydrate packet: $json")
-			}
-
-			ClientRelay.NETWORK_SCOPE.launch { sendToWeb(payload) }
+			val message = PacketManager.rehydrate(payload)
+			ClientRelay.NETWORK_SCOPE.launch { sendToWeb(message) }
 			return
 		}
 

@@ -23,6 +23,9 @@ class PacketEncoder : MessageToByteEncoder<WatsonPacket>() {
 		val buf: ByteBuf = Unpooled.buffer()
 
 		try {
+			// The length is in bytes, which differs from the number of characters for non-ASCII text.
+			val payload: ByteArray? = msg.payload?.toByteArray(Charsets.UTF_8)
+
 			var flags: Byte = 0
 			if (msg.preSharedKey != null) flags = flags or 0x01
 			// Skipping metadata, aka 0x02.
@@ -31,7 +34,7 @@ class PacketEncoder : MessageToByteEncoder<WatsonPacket>() {
 
 			// Write the packet "metadata".
 			buf.writeByte(flags.toInt())
-			buf.writeLongLE(if (msg.payload != null) msg.payload.length.toLong() else 0)
+			buf.writeLongLE(payload?.size?.toLong() ?: 0)
 			if (msg.preSharedKey != null) buf.writeBytes(msg.preSharedKey)
 			buf.writeIntLE(msg.status.ordinal)
 			buf.writeBoolean(msg.syncRequest)
@@ -45,7 +48,7 @@ class PacketEncoder : MessageToByteEncoder<WatsonPacket>() {
 			val writtenSize = buf.readableBytes()
 
 			// Write the payload if it exists.
-			if (msg.payload != null) buf.writeCharSequence(msg.payload, Charsets.UTF_8)
+			if (payload != null) buf.writeBytes(payload)
 
 			// Write the size of the metadata and the data itself to the output buffer.
 			output.writeIntLE(writtenSize)

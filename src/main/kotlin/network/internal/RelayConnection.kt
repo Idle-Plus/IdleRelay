@@ -1,6 +1,7 @@
 package dev.uraxys.idleclient.network.internal
 
 import dev.uraxys.idleclient.network.ServerType
+import dev.uraxys.idleclient.network.types.generated.enums.ClientPlatform
 import dev.uraxys.idleclient.network.web.NetworkClient
 import dev.uraxys.idleclient.utils.utils.Common
 import dev.uraxys.idleclient.utils.utils.LogUtils
@@ -78,6 +79,13 @@ class RelayConnection(
 		packet.put("ClientVersion", this.client.clientVersion)
 		packet.put("ConfigVersion", this.client.configVersion)
 		packet.put("UniqueDeviceId", this.client.uniqueDeviceId)
+		this.client.installId?.let { packet.put("InstallId", it) }
+		this.client.capabilities.forEach { (field, value) -> packet.put(field, value) }
+		packet.put("Platform", ClientPlatform.Other.value)
+
+		// TODO: remove verbose logging
+		log.info("< Sending auth packet in session ${this.client.networkId}: " +
+			"${packet.deepCopy().put("SessionTicket", "<redacted>")}")
 
 		val payload = packet.toString()
 		this.send(WatsonPacket.withPayload(payload), true)
@@ -92,7 +100,7 @@ class RelayConnection(
 	override fun channelRead0(ctx: ChannelHandlerContext, msg: WatsonPacket) {
 		val payload = msg.payload
 		if (payload == null) {
-			log.info("Received ping type packet from server.")
+			log.info("Received packet without payload from server, status: ${msg.status}")
 			return
 		}
 

@@ -1,20 +1,14 @@
 package dev.uraxys.idleclient.utils.utils
 
 import com.fasterxml.jackson.annotation.JsonInclude
-import com.fasterxml.jackson.core.JsonParser
-import com.fasterxml.jackson.databind.BeanDescription
-import com.fasterxml.jackson.databind.DeserializationConfig
-import com.fasterxml.jackson.databind.DeserializationContext
-import com.fasterxml.jackson.databind.JavaType
-import com.fasterxml.jackson.databind.JsonDeserializer
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.PropertyNamingStrategies
-import com.fasterxml.jackson.databind.SerializationFeature
-import com.fasterxml.jackson.databind.deser.BeanDeserializerModifier
-import com.fasterxml.jackson.databind.deser.std.StdDeserializer
-import com.fasterxml.jackson.databind.module.SimpleModule
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
-import com.fasterxml.jackson.module.kotlin.registerKotlinModule
+import tools.jackson.core.JsonParser
+import tools.jackson.databind.DeserializationContext
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.ValueDeserializer
+import tools.jackson.databind.cfg.DateTimeFeature
+import tools.jackson.databind.json.JsonMapper
+import tools.jackson.databind.module.SimpleModule
+import tools.jackson.module.kotlin.kotlinModule
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -24,43 +18,38 @@ object Common {
 	/**
 	 * Used when parsing messages from the server.
 	 */
-	val RELAY_INBOUND_NETWORK_JSON: ObjectMapper = ObjectMapper()
-		.setPropertyNamingStrategy(PropertyNamingStrategies.UPPER_CAMEL_CASE)
-		.setDefaultPropertyInclusion(JsonInclude.Include.NON_DEFAULT)
-		.enable(SerializationFeature.WRITE_ENUMS_USING_INDEX)
-		.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-		.registerKotlinModule()
-		.registerModule(JavaTimeModule())
-		.registerModule(SimpleModule().addDeserializer(Instant::class.java, FlexibleInstantDeserializer()))
-		.also { OmittedEnumDeserializer.registerModule(it) }
+	val RELAY_INBOUND_NETWORK_JSON: ObjectMapper = mapperBuilder()
+		.changeDefaultPropertyInclusion { it.withValueInclusion(JsonInclude.Include.NON_DEFAULT) }
+		.addModule(SimpleModule().addDeserializer(Instant::class.java, FlexibleInstantDeserializer()))
+		.addModule(NetworkEnumModule())
+		.build()
 
 	/**
 	 * Used when sending messages to the client.
 	 */
-	val RELAY_OUTBOUND_NETWORK_JSON: ObjectMapper = ObjectMapper()
-		.setPropertyNamingStrategy(PropertyNamingStrategies.UPPER_CAMEL_CASE)
-		.enable(SerializationFeature.WRITE_ENUMS_USING_INDEX)
-		.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-		.registerKotlinModule()
-		.registerModule(JavaTimeModule())
+	val RELAY_OUTBOUND_NETWORK_JSON: ObjectMapper = mapperBuilder()
+		.addModule(NetworkEnumModule())
+		.build()
 
 	/**
 	 * General use object mapper.
 	 */
-	val JSON: ObjectMapper = ObjectMapper()
-		.registerKotlinModule()
-		.registerModule(JavaTimeModule())
-		.enable(SerializationFeature.WRITE_ENUMS_USING_INDEX)
-		.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+	val JSON: ObjectMapper = mapperBuilder()
+		.addModule(NetworkEnumModule())
+		.build()
+
+	private fun mapperBuilder(): JsonMapper.Builder = JsonMapper.builderWithJackson2Defaults()
+		.addModule(kotlinModule())
+		.disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
 
 }
 
-class FlexibleInstantDeserializer : JsonDeserializer<Instant>() {
+class FlexibleInstantDeserializer : ValueDeserializer<Instant>() {
 	override fun deserialize(
 		p: JsonParser,
 		ctxt: DeserializationContext
 	): Instant? {
-		val text = p.text.trim()
+		val text = p.string.trim()
 
 		if (text.endsWith("Z") || text.contains("+") || text.matches(Regex(".*-\\d{2}:?\\d{2}$"))) {
 			return Instant.parse(text)
@@ -68,58 +57,5 @@ class FlexibleInstantDeserializer : JsonDeserializer<Instant>() {
 
 		return LocalDateTime.parse(text)
 			.toInstant(ZoneOffset.UTC)
-	}
-}
-
-class OmittedEnumDeserializer<E : Enum<E>>(
-	private val enumClass: Class<E>
-) : StdDeserializer<E>(enumClass) {
-
-	private val defaultValue = this.enumClass.enumConstants[0]
-	private val valuesByName = this.enumClass.enumConstants.associateBy { it.name }
-
-	override fun deserialize(p: JsonParser, ctxt: DeserializationContext): E {
-		val idx = when {
-			p.currentToken.isNumeric -> p.intValue
-			p.currentToken.isScalarValue -> {
-				val text = p.text
-				return this.valuesByName[text]
-					?: throw IllegalStateException("Unknown enum value $text for enum ${this.enumClass.canonicalName}.")
-			}
-			else -> throw IllegalStateException("Expected numeric value, got ${p.currentToken}")
-		}
-
-		return this.enumClass.enumConstants.getOrElse(idx) {
-			throw IllegalStateException("Unknown enum value at index $idx for enum ${this.enumClass.canonicalName}.") }
-	}
-
-	override fun getNullValue(ctxt: DeserializationContext): E {
-		return this.defaultValue
-	}
-
-	override fun getAbsentValue(ctxt: DeserializationContext): E {
-		return this.defaultValue
-	}
-
-	companion object {
-		fun registerModule(mapper: ObjectMapper): ObjectMapper {
-			mapper.registerModule(SimpleModule().apply {
-				setDeserializerModifier(object : BeanDeserializerModifier() {
-					override fun modifyEnumDeserializer(
-						config: DeserializationConfig,
-						type: JavaType,
-						beanDesc: BeanDescription?,
-						deserializer: JsonDeserializer<*>
-					): JsonDeserializer<*> {
-						val rawClass = type.rawClass
-						return if (rawClass != null && rawClass.isEnum) {
-							@Suppress("UNCHECKED_CAST")
-							OmittedEnumDeserializer(rawClass as Class<out Enum<*>>)
-						} else deserializer
-					}
-				})
-			})
-			return mapper
-		}
 	}
 }

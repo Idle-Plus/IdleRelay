@@ -1,6 +1,5 @@
 package dev.uraxys.idleclient
 
-import dev.uraxys.idleclient.network.PacketManager
 import dev.uraxys.idleclient.network.ServerType
 import dev.uraxys.idleclient.network.internal.RelayNetworkManager
 import dev.uraxys.idleclient.network.web.NetworkManager
@@ -45,7 +44,6 @@ class ClientRelay(
 		//       really do that much.
 		//       It could be cool to add custom features though, for example
 		//       pvp between players using the client, etc.
-		PacketManager.initialize()
 
 		log.info("IdleClient relay started.")
 		this.state = ServerState.RUNNING
